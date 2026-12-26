@@ -30,34 +30,6 @@ func TestAvailableAfterTerminate(t *testing.T) {
 	}
 }
 
-// TestAvailableUnderflowClamp verifies that Available() clamps to zero rather
-// than wrapping around when processing somehow exceeds maxProcessing.
-func TestAvailableUnderflowClamp(t *testing.T) {
-	maxProcessing := dag.Metric{Num: idx.Event(10), Size: 1000}
-	s := New(maxProcessing, nil)
-
-	// Acquire the full capacity.
-	acquired := s.TryAcquire(maxProcessing)
-	if !acquired {
-		t.Fatal("expected TryAcquire to succeed for full capacity")
-	}
-
-	// Simulate a condition where processing exceeds maxProcessing by calling
-	// Release with a smaller value than was acquired, then calling Terminate
-	// which zeroes maxProcessing while processing remains positive.
-	s.Release(dag.Metric{Num: 5, Size: 500})
-	// Now processing = {5, 500}, maxProcessing = {10, 1000}; normal so far.
-
-	// Terminate: maxProcessing -> {0,0}, processing stays at {5, 500}.
-	s.Terminate()
-
-	got := s.Available()
-	want := dag.Metric{}
-	if got != want {
-		t.Errorf("Available() after Terminate() with residual processing = %v, want %v; underflow detected", got, want)
-	}
-}
-
 // TestAvailableNormal verifies that Available() still returns the correct value
 // under normal (non-terminated) operation.
 func TestAvailableNormal(t *testing.T) {

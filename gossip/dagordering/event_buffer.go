@@ -23,11 +23,11 @@ type (
 
 	// Callback is a set of EventsBuffer()'s args.
 	Callback struct {
-		Process     func(e dag.Event) error
-		Released    func(e dag.Event, peer string, err error)
-		Get         func(hash.Event) dag.Event
-		Exists      func(hash.Event) bool
-		Check       func(e dag.Event, parents dag.Events) error
+		Process  func(e dag.Event) error
+		Released func(e dag.Event, peer string, err error)
+		Get      func(hash.Event) dag.Event
+		Exists   func(hash.Event) bool
+		Check    func(e dag.Event, parents dag.Events) error
 		// IsImportant, if non-nil, marks events that must not be silently
 		// evicted during a buffer spill (e.g. events carrying misbehaviour
 		// proofs). The spill logic will evict non-important events first and
@@ -63,9 +63,7 @@ func (buf *EventsBuffer) PushEvent(de dag.Event, peer string) (complete bool) {
 	buf.mu.Lock()
 	defer buf.mu.Unlock()
 
-	// First duplicate check: event is still waiting in the incomplete buffer.
-	// This covers the common case where a peer re-sends an event we haven't
-	// connected yet.
+	// duplicate: still waiting in the buffer
 	if _, ok := buf.incompletes.Peek(e.event.ID()); ok {
 		buf.dropEvent(e, eventcheck.ErrDuplicateEvent)
 		buf.releaseEvent(e)
@@ -77,10 +75,7 @@ func (buf *EventsBuffer) PushEvent(de dag.Event, peer string) (complete bool) {
 }
 
 func (buf *EventsBuffer) pushEvent(e *event, incompleteEventsList []*event, recheck bool) bool {
-	// Second duplicate check: event was already fully processed and is known to
-	// the application (Exists returns true). This handles the race where the
-	// first arrival completes processing between the two checks — returning
-	// ErrAlreadyConnectedEvent is correct and does not drop a legitimate event.
+	// duplicate: already processed
 	if buf.callback.Exists(e.event.ID()) {
 		buf.incompletes.Remove(e.event.ID())
 		if !recheck {

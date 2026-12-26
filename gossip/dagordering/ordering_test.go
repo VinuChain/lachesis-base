@@ -292,10 +292,7 @@ func TestEventsBufferImportantEventNotSpilled(t *testing.T) {
 	}
 }
 
-// TestEventsBufferDuplicateSubmission verifies that submitting the same event
-// twice (rapidly) does not cause incorrect duplicate detection for distinct
-// events. The second submission of the same event must receive an error, while
-// other events are unaffected.
+// TestEventsBufferDuplicateSubmission checks that a processed event is rejected on resubmission.
 func TestEventsBufferDuplicateSubmission(t *testing.T) {
 	nodes := tdag.GenNodes(2)
 
@@ -310,10 +307,6 @@ func TestEventsBufferDuplicateSubmission(t *testing.T) {
 			return nil
 		},
 	})
-
-	if len(ordered) < 2 {
-		t.Skip("need at least 2 events")
-	}
 
 	processed := make(map[hash.Event]int)
 	var mu sync.Mutex
@@ -355,14 +348,11 @@ func TestEventsBufferDuplicateSubmission(t *testing.T) {
 		},
 	})
 
-	// Push all events in order first.
 	for _, e := range ordered {
 		buffer.PushEvent(e, "")
 	}
 
-	// Re-submit the first event — should trigger duplicate detection.
-	dup := ordered[0]
-	buffer.PushEvent(dup, "")
+	buffer.PushEvent(ordered[0], "")
 
 	mu.Lock()
 	for _, e := range ordered {

@@ -446,9 +446,7 @@ func (b *failWriteBatch) Reset() { b.size = 0 }
 func (b *failWriteBatch) Replay(w kvdb.Writer) error { return nil }
 
 // TestFlushClearAfterWrite verifies that modified is NOT cleared when the
-// final batch.Write() fails. Before the fix, modified.Clear() and
-// *sizeEstimation = 0 ran before batch.Write(), so a failed write silently
-// discarded all pending data.
+// final batch.Write() fails.
 func TestFlushClearAfterWrite(t *testing.T) {
 	require := require.New(t)
 
@@ -464,11 +462,9 @@ func TestFlushClearAfterWrite(t *testing.T) {
 	require.NoError(f.Put(key1, val1))
 	require.NoError(f.Put(key2, val2))
 
-	// Sanity: two pairs are pending before the flush attempt.
 	require.Equal(2, f.NotFlushedPairs())
 	require.Greater(f.NotFlushedSizeEst(), 0)
 
-	// Attempt flush — must fail because NewBatch().Write() returns an error.
 	err := f.Flush()
 	require.Error(err, "flush must propagate the batch write error")
 

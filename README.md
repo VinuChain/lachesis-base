@@ -2,28 +2,25 @@
 
 VinuChain's fork of [Fantom's lachesis-base](https://github.com/Fantom-foundation/lachesis-base), the core library implementing the Lachesis asynchronous DAG-based BFT consensus protocol.
 
-This library defines the interfaces, data structures, and modules that power consensus in [VinuChain](https://github.com/VinuChain/VinuChain). It is not a standalone binary — it is imported as a Go module by the VinuChain node.
+The [VinuChain node](https://github.com/VinuChain/VinuChain) imports this library as a Go module.
 
 ## Why the fork?
 
-The upstream lachesis-base had several issues that required fixes not accepted or applicable upstream:
+The fork is based on upstream commit `22299068` (November 2022). It also includes the deciding-root test correction from `89da85c8`.
 
 ### P2P stream session hardening
-- **Global session cap** — added `MaxGlobalSessions` to the stream seeder config, preventing a single peer (or many peers) from exhausting server resources by opening unbounded sessions.
-- **Eliminated busy-wait spin loop** — replaced a `time.Sleep(10ms)` polling loop in `waitPendingResponsesBelowLimit` with a proper channel-based signal (`pendingSizeReduced`), making the seeder responsive to peer disconnects and shutdown signals instead of spinning.
-- **Extracted peer unregister logic** — deduplicated session cleanup into `handleUnregister` for use in both the main reader loop and the backpressure wait path.
+- **Global session cap** — added `MaxGlobalSessions` to the stream seeder config, which limits how many stream sessions can be open across all peers (default 1000).
+- **Backpressure** — `waitPendingResponsesBelowLimit` waits for `pendingSizeReduced` and handles peer disconnects and shutdown while it waits. The main loop and the backpressure handler both use `handleUnregister` for cleanup.
 
-### KV store fixes
-- **LevelDB cache curve adjustment** — tuned the `adjustCache` piecewise function to better match VinuChain's workload profile, allocating more cache at mid-range memory budgets.
-- **Pebble compatibility** — changed `MaxConcurrentCompactions` from a closure to a plain integer to match the API expected by the Pebble version used in VinuChain's dependency tree.
-- **Table prefix increment fix** — fixed `incPrefix` to correctly handle prefixes with leading zero bytes by trimming before computing the increment, preventing iterator range miscalculation.
-- **Stat format consistency** — standardized `disk.size` output to `Size(B):N` format across both LevelDB and Pebble backends.
-
-### Consensus test correction
-- **Election test fix** — corrected a decisive roots assertion in the election test to match actual BFT quorum behavior, and extended the test DAG with additional frames for better coverage.
+### Later fixes
+- **Event ordering buffer** — an optional `IsImportant` callback marks the events to retain until the buffer runs out of ordinary events to evict.
+- **DAG processor** — on shutdown the inserter releases the current batch without waiting for pending checks.
+- **Flushable store** — the write buffer is cleared only after the batch write succeeds.
+- **Data semaphore** — `Acquire` honours its timeout, and `Available` returns zero after termination.
+- **`vecfc` index** — the `LowestAfterSeq` cache uses its own size limit instead of the `HighestBeforeSeq` one.
 
 ### Dependency alignment
-- Aligned Go and dependency versions to match VinuChain's module graph (Go 1.25.8, testify v1.8.4, goleveldb 2022-06-14, golang-lru v0.5.5), avoiding diamond dependency conflicts.
+This module replaces `go-ethereum` with [go-vinu](https://github.com/VinuChain/go-vinu) for local builds and tests. Downstream consumers select replacements in their own `go.mod`.
 
 ## Package structure
 
@@ -32,14 +29,14 @@ The upstream lachesis-base had several issues that required fixes not accepted o
 | `abft/` | Asynchronous BFT consensus: event processing, frame decision, Atropos election, epoch state |
 | `abft/election/` | Byzantine agreement election algorithm |
 | `abft/dagidx/` | DAG indexer for consensus |
-| `emitter/` | Event emission scheduling and interval management |
+| `emitter/` | Helpers for emitting events: parent selection (`ancestor/`) and double-sign protection (`doublesign/`) |
 | `eventcheck/` | Event validation rules (basic, epoch, parents) |
-| `gossip/` | P2P gossip protocol: stream seeder/leecher for syncing events and blocks |
+| `gossip/` | P2P gossip helpers: stream seeder/leecher, event ordering and processing, items fetcher |
 | `hash/` | Hash types and utilities |
-| `inter/` | Core data types: events, blocks, timestamps, DAG structures |
+| `inter/` | Core data types: DAG events (`dag/`), index types (`idx/`), validators and stake (`pos/`) |
 | `kvdb/` | Key-value database abstraction with LevelDB, Pebble, and in-memory backends |
-| `lachesis/` | Top-level Lachesis configuration |
-| `utils/` | Shared utilities: caching, workers, piecewise functions, weighted sampling |
+| `lachesis/` | `Consensus` interface, its callbacks, `Block` and `Cheaters` |
+| `utils/` | Shared utilities: caching, workers, piecewise functions, weighted median |
 | `vecengine/` | Vector clock engine for DAG-based consensus |
 | `vecfc/` | Forkless causality vector implementation |
 
@@ -48,7 +45,7 @@ The upstream lachesis-base had several issues that required fixes not accepted o
 This module is consumed via a `replace` directive in VinuChain's `go.mod`:
 
 ```
-replace github.com/Fantom-foundation/lachesis-base => github.com/VinuChain/lachesis-base v0.1.1-elemont
+replace github.com/Fantom-foundation/lachesis-base => github.com/VinuChain/lachesis-base <tag>
 ```
 
 The module path remains `github.com/Fantom-foundation/lachesis-base` for compatibility with existing imports throughout the VinuChain codebase (inherited from the upstream go-opera fork).
@@ -59,14 +56,9 @@ The module path remains `github.com/Fantom-foundation/lachesis-base` for compati
 go test ./...
 ```
 
-There is no standalone binary. All packages are library code imported by VinuChain.
-
 ## Versioning
 
-| Tag | Description |
-|-----|-------------|
-| `v0.1.1-elemont` | Dependency alignment: Go 1.25.8, testify v1.8.4, goleveldb, golang-lru |
-| `v0.1.0-elemont` | Initial VinuChain fork with stream hardening, KV store fixes |
+Releases are the `v*-elemont` [git tags](https://github.com/VinuChain/lachesis-base/tags).
 
 ## License
 

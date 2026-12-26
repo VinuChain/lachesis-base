@@ -18,17 +18,17 @@ type forkEvent struct {
 	id      hash.Event
 }
 
-func (e *forkEvent) Epoch() idx.Epoch        { return 1 }
-func (e *forkEvent) Seq() idx.Event          { return e.seq }
-func (e *forkEvent) Frame() idx.Frame        { return 0 }
-func (e *forkEvent) Creator() idx.ValidatorID { return e.creator }
-func (e *forkEvent) Lamport() idx.Lamport    { return 0 }
-func (e *forkEvent) Parents() hash.Events    { return nil }
-func (e *forkEvent) SelfParent() *hash.Event { return nil } // always nil → triggers fork path when BranchIDLastSeq != 0
+func (e *forkEvent) Epoch() idx.Epoch               { return 1 }
+func (e *forkEvent) Seq() idx.Event                 { return e.seq }
+func (e *forkEvent) Frame() idx.Frame               { return 0 }
+func (e *forkEvent) Creator() idx.ValidatorID       { return e.creator }
+func (e *forkEvent) Lamport() idx.Lamport           { return 0 }
+func (e *forkEvent) Parents() hash.Events           { return nil }
+func (e *forkEvent) SelfParent() *hash.Event        { return nil } // always nil → triggers fork path when BranchIDLastSeq != 0
 func (e *forkEvent) IsSelfParent(h hash.Event) bool { return false }
-func (e *forkEvent) ID() hash.Event          { return e.id }
-func (e *forkEvent) String() string          { return "" }
-func (e *forkEvent) Size() int               { return 0 }
+func (e *forkEvent) ID() hash.Event                 { return e.id }
+func (e *forkEvent) String() string                 { return "" }
+func (e *forkEvent) Size() int                      { return 0 }
 
 var _ dag.Event = (*forkEvent)(nil)
 
@@ -56,9 +56,7 @@ func buildMinimalEngine(validatorID idx.ValidatorID) (*Engine, idx.Validator) {
 	return vi, meIdx
 }
 
-// TestFillGlobalBranchID_CapLimitsByzantineGrowth is the RED test.
-// It calls fillGlobalBranchID many more times than maxBranchesPerValidator
-// for the same validator and asserts that the branch count stays bounded.
+// TestFillGlobalBranchID_CapLimitsByzantineGrowth checks the per-validator limit.
 func TestFillGlobalBranchID_CapLimitsByzantineGrowth(t *testing.T) {
 	creatorID := idx.ValidatorID(1)
 	vi, meIdx := buildMinimalEngine(creatorID)
@@ -124,7 +122,6 @@ func TestFillGlobalBranchID_CapDoesNotRegressLastSeq(t *testing.T) {
 		}
 	}
 
-	// Record the last-seq after filling.
 	lastBranch := vi.bi.BranchIDByCreators[meIdx][len(vi.bi.BranchIDByCreators[meIdx])-1]
 	vi.bi.BranchIDLastSeq[lastBranch] = highSeq
 
@@ -133,7 +130,7 @@ func TestFillGlobalBranchID_CapDoesNotRegressLastSeq(t *testing.T) {
 	oldID[0] = 0xff
 	lowSeqEvent := &forkEvent{
 		creator: creatorID,
-		seq:     2, // very low
+		seq:     2,
 		id:      hash.Event(oldID),
 	}
 	if _, err := vi.fillGlobalBranchID(lowSeqEvent, meIdx); err != nil {
