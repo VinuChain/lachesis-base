@@ -212,13 +212,15 @@ func TestQuitDrainsAllInFlightEvents(t *testing.T) {
 					checked(nil)
 				}()
 			},
+			IsImportant: func(e dag.Event) bool { return false },
 		},
 		HighestLamport: func() idx.Lamport { return idx.Lamport(100) },
 	})
 
 	processor.Start()
 
-	err := processor.Enqueue("peer0", events, false, nil, nil)
+	enqueueDone := make(chan struct{})
+	err := processor.Enqueue("peer0", events, false, nil, func() { close(enqueueDone) })
 	if err != nil {
 		t.Fatalf("Enqueue failed: %v", err)
 	}
@@ -292,6 +294,7 @@ func TestQuitBeforeCheckerRuns(t *testing.T) {
 				// Withhold the result without leaving goroutines blocked after the test.
 				checkerStartedOnce.Do(func() { close(checkerStarted) })
 			},
+			IsImportant: func(e dag.Event) bool { return false },
 		},
 		HighestLamport: func() idx.Lamport { return idx.Lamport(100) },
 	})
