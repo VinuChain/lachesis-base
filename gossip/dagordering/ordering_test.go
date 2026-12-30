@@ -308,9 +308,8 @@ func TestEventsBufferDuplicateSubmission(t *testing.T) {
 		},
 	})
 
-	processed := make(map[hash.Event]int)
-	var mu sync.Mutex
-	duplicateErrors := uint32(0)
+	processed := make(map[hash.Event]dag.Event)
+	var rejected int
 
 	limit := dag.Metric{
 		Num:  idx.Event(len(ordered) + 10),
@@ -319,50 +318,37 @@ func TestEventsBufferDuplicateSubmission(t *testing.T) {
 
 	buffer := New(limit, Callback{
 		Process: func(e dag.Event) error {
-			mu.Lock()
-			defer mu.Unlock()
-			processed[e.ID()]++
+			if processed[e.ID()] != nil {
+				t.Errorf("event %v processed more than once", e.ID())
+			}
+			processed[e.ID()] = e
 			return nil
 		},
-		Released: func(e dag.Event, peer string, err error) {
-			if err == eventcheck.ErrDuplicateEvent || err == eventcheck.ErrAlreadyConnectedEvent {
-				atomic.AddUint32(&duplicateErrors, 1)
-			}
-		},
-		Exists: func(id hash.Event) bool {
-			mu.Lock()
-			defer mu.Unlock()
-			return processed[id] > 0
-		},
-		Get: func(id hash.Event) dag.Event {
-			mu.Lock()
-			defer mu.Unlock()
-			if processed[id] > 0 {
-				for _, e := range ordered {
-					if e.ID() == id {
-						return e
-					}
+		Released: func(e dag.Event, _ string, err error) {
+			if err != nil {
+				rejected++
+				if e.ID() != ordered[0].ID() || err != eventcheck.ErrAlreadyConnectedEvent {
+					t.Errorf("unexpected rejection of %v: %v", e.ID(), err)
 				}
 			}
-			return nil
 		},
+		Exists: func(id hash.Event) bool { return processed[id] != nil },
+		Get:    func(id hash.Event) dag.Event { return processed[id] },
 	})
 
 	for _, e := range ordered {
-		buffer.PushEvent(e, "")
-	}
-
-	buffer.PushEvent(ordered[0], "")
-
-	mu.Lock()
-	for _, e := range ordered {
-		if cnt := processed[e.ID()]; cnt > 1 {
-			t.Errorf("event %v processed %d times, want 1", e.ID(), cnt)
+		if !buffer.PushEvent(e, "") || processed[e.ID()] == nil {
+			t.Fatalf("event %v was not processed on first submission", e.ID())
 		}
 	}
-	mu.Unlock()
+	if rejected != 0 {
+		t.Fatalf("rejected %d original submissions", rejected)
+	}
 
-	if duplicateErrors == 0 {
-		t.Error("expected at least one duplicate error, got none")
+	if buffer.PushEvent(ordered[0], "") {
+		t.Error("accepted a previously processed event")
+	}
+	if rejected != 1 {
+		t.Errorf("got %d rejections, want one", rejected)
 	}
 }

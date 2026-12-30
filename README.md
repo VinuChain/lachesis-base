@@ -29,6 +29,7 @@ This module replaces `go-ethereum` with [go-vinu](https://github.com/VinuChain/g
 | `abft/` | Asynchronous BFT consensus: event processing, frame decision, Atropos election, epoch state |
 | `abft/election/` | Byzantine agreement election algorithm |
 | `abft/dagidx/` | DAG indexer for consensus |
+| `common/` | Big-endian and little-endian conversions and a priority queue |
 | `emitter/` | Helpers for emitting events: parent selection (`ancestor/`) and double-sign protection (`doublesign/`) |
 | `eventcheck/` | Event validation rules (basic, epoch, parents) |
 | `gossip/` | P2P gossip helpers: stream seeder/leecher, event ordering and processing, items fetcher |
