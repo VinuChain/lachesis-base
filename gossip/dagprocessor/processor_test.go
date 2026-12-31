@@ -186,6 +186,10 @@ func TestQuitDrainsAllInFlightEvents(t *testing.T) {
 	taskStartedOnce := sync.Once{}
 
 	gate := make(chan struct{})
+	openGate := sync.OnceFunc(func() { close(gate) })
+	defer openGate()
+	var callbacks sync.WaitGroup
+	callbacks.Add(len(events))
 
 	limit := dag.Metric{Num: idx.Event(len(events) + 1), Size: uint64(len(events)+1) * 1000}
 	semaphore := datasemaphore.New(limit, func(received dag.Metric, processing dag.Metric, releasing dag.Metric) {
@@ -193,6 +197,7 @@ func TestQuitDrainsAllInFlightEvents(t *testing.T) {
 	})
 	config := DefaultConfig(cachescale.Identity)
 	config.EventsBufferLimit = limit
+	config.MaxTasks = 0 // Enqueue must hand the batch to both workers before Stop.
 
 	var released int32
 
@@ -208,6 +213,7 @@ func TestQuitDrainsAllInFlightEvents(t *testing.T) {
 			CheckParentless: func(e dag.Event, checked func(err error)) {
 				taskStartedOnce.Do(func() { close(taskStarted) })
 				go func() {
+					defer callbacks.Done()
 					<-gate
 					checked(nil)
 				}()
@@ -235,25 +241,32 @@ func TestQuitDrainsAllInFlightEvents(t *testing.T) {
 	go func() {
 		defer close(stopDone)
 		processor.Stop()
+		callbacks.Wait()
 	}()
 
-	time.Sleep(20 * time.Millisecond)
-	close(gate)
+	select {
+	case <-enqueueDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("shutdown did not release the batch while checks were pending")
+	}
+	if got := atomic.LoadInt32(&released); int(got) != len(events) {
+		t.Errorf("released %d events before late callbacks, want %d", got, len(events))
+	}
+	openGate()
 
 	select {
 	case <-stopDone:
 	case <-time.After(5 * time.Second):
-		t.Fatal("Stop() did not return within 5s — possible deadlock or drain stuck")
+		t.Fatal("shutdown or late callbacks did not finish within 5s")
 	}
 
 	got := int(atomic.LoadInt32(&released))
 	if got != len(events) {
-		t.Fatalf("Released called %d times, want %d — semaphore slots leaked on quit", got, len(events))
+		t.Fatalf("released %d events after late callbacks, want %d", got, len(events))
 	}
 }
 
-// TestQuitBeforeCheckerRuns checks that Stop releases the batch even if no checks finish.
-func TestQuitBeforeCheckerRuns(t *testing.T) {
+func TestQuitWithoutCheckResults(t *testing.T) {
 	nodes := tdag.GenNodes(2)
 	var events dag.Events
 	_ = tdag.ForEachRandEvent(nodes, 5, 1, nil, tdag.ForEachEvent{
@@ -274,7 +287,7 @@ func TestQuitBeforeCheckerRuns(t *testing.T) {
 	})
 	config := DefaultConfig(cachescale.Identity)
 	config.EventsBufferLimit = limit
-	config.MaxTasks = 128
+	config.MaxTasks = 0 // Enqueue must hand the batch to both workers before Stop.
 
 	var released int32
 
@@ -320,7 +333,7 @@ func TestQuitBeforeCheckerRuns(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		t.Fatal("Stop() deadlocked — orderedInserter blocked on empty checkedC after checker exit")
+		t.Fatal("Stop() did not return within 2s while check results were withheld")
 	}
 
 	got := int(atomic.LoadInt32(&released))

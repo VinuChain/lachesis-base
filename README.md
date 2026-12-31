@@ -12,11 +12,14 @@ The fork is based on upstream commit `22299068` (November 2022). It also include
 - **Global session cap** — added `MaxGlobalSessions` to the stream seeder config, which limits how many stream sessions can be open across all peers (default 1000).
 - **Backpressure** — `waitPendingResponsesBelowLimit` waits for `pendingSizeReduced` and handles peer disconnects and shutdown while it waits. The main loop and the backpressure handler both use `handleUnregister` for cleanup.
 
-### Later fixes
+### Other changes in this fork
+- **Vector clock** — `vecengine` limits each validator to 1,024 branches. At the limit, a new fork reuses that validator’s last branch ID.
+- **Validator IDs** — `Cheaters.Validate` rejects zero, duplicate and, when a maximum is supplied, out-of-range IDs.
+- **Stream leechers** — repeated termination no longer closes the same channel twice. The peer leecher reads and updates its completion flag atomically.
 - **Event ordering buffer** — an optional `IsImportant` callback marks the events to retain until the buffer runs out of ordinary events to evict.
 - **DAG processor** — on shutdown the inserter releases the current batch without waiting for pending checks.
-- **Flushable store** — the write buffer is cleared only after the batch write succeeds.
-- **Data semaphore** — `Acquire` honours its timeout, and `Available` returns zero after termination.
+- **Flushable store** — the write buffer is cleared only after the batch write succeeds. `NotFlushedSizeEst` reads the size under a read lock.
+- **Data semaphore** — `Acquire` sets a timer for waiting callers. `Available` returns zero after termination.
 - **`vecfc` index** — the `LowestAfterSeq` cache uses its own size limit instead of the `HighestBeforeSeq` one.
 
 ### Dependency alignment

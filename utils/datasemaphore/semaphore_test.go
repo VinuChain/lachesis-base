@@ -30,8 +30,8 @@ func TestAvailableAfterTerminate(t *testing.T) {
 	}
 }
 
-// The semaphore still has work in flight after a partial release.
-func TestAvailableUnderflowClamp(t *testing.T) {
+// TestAvailableAfterPartialReleaseAndTerminate leaves some work in flight at shutdown.
+func TestAvailableAfterPartialReleaseAndTerminate(t *testing.T) {
 	maxProcessing := dag.Metric{Num: idx.Event(10), Size: 1000}
 	s := New(maxProcessing, nil)
 

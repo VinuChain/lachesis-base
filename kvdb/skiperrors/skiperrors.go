@@ -8,7 +8,9 @@ import (
 // It ignores some errors of underlying store.
 // NOTE: ignoring is not implemented at Iterator, Batch, .
 //
-// Pass the error returned by a closed store to suppress it in Has and Get.
+// Wrap suppresses matching errors in Has, Get, Put, Delete, Stat, Compact and Close.
+// A suppressed read looks like a missing key. Put and Delete can report success
+// even when the write failed. GetSnapshot returns its errors unchanged.
 // The wrapper cannot recover from a store that panics.
 type wrapper struct {
 	readWrapper
