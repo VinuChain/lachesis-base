@@ -6,7 +6,7 @@ The [VinuChain node](https://github.com/VinuChain/VinuChain) imports this librar
 
 ## Why the fork?
 
-The fork is based on upstream commit `22299068` (November 2022). It also includes the deciding-root test correction from `89da85c8`.
+The fork is based on upstream commit `22299068` (November 2022). It also includes the deciding-root test correction from `89da85c8`. Upstream's later KV store fixes (`356b05bd`, `cd5961d1`, `d1b91bc9` and `e8a73fe8`) are not included.
 
 ### P2P stream session hardening
 - **Global session cap** — added `MaxGlobalSessions` to the stream seeder config, which limits how many stream sessions can be open across all peers (default 1000).
@@ -23,7 +23,7 @@ The fork is based on upstream commit `22299068` (November 2022). It also include
 - **`vecfc` index** — the `LowestAfterSeq` cache uses its own size limit instead of the `HighestBeforeSeq` one.
 
 ### Dependency alignment
-This module replaces `go-ethereum` with [go-vinu](https://github.com/VinuChain/go-vinu) for local builds and tests. Downstream consumers select replacements in their own `go.mod`.
+This module replaces `go-ethereum` with [go-vinu](https://github.com/VinuChain/go-vinu) for local builds and tests. Downstream consumers select replacements in their own `go.mod`. The Go version and several direct dependencies are also newer than at the upstream base. See [go.mod](go.mod).
 
 ## Package structure
 
